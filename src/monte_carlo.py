@@ -39,11 +39,22 @@ def chemins(produit, marche, z):
     Mouvement brownien geometrique, sous la probabilite risque-neutre :
         S(t + dt) = S(t) * exp( (r - q - vol^2 / 2) * dt + vol * racine(dt) * Z )
     La formule est exacte : inutile de simuler les jours entre deux observations.
+
+    Avec plusieurs actions (worst-of), seule compte la plus en retard. Leurs mouvements
+    sont lies : si L est la matrice de Cholesky des correlations (L * L' = correlations),
+    alors L * Z transforme des tirages independants en tirages correles.
     """
-    dt = produit.periode
+    dt, nb_actions = produit.periode, marche.nb_actions
+    z = z.reshape(len(z), produit.nb_dates, nb_actions)
+    if nb_actions > 1:
+        correlations = np.full((nb_actions, nb_actions), marche.correlation)
+        np.fill_diagonal(correlations, 1)
+        z = z @ np.linalg.cholesky(correlations).T
+
     derive = (marche.taux - marche.dividende - marche.volatilite ** 2 / 2) * dt
     variations = derive + marche.volatilite * np.sqrt(dt) * z
-    return np.exp(np.cumsum(variations, axis=1))
+    niveaux = np.exp(np.cumsum(variations, axis=1))
+    return niveaux.min(axis=2)
 
 
 def simuler(produit, marche, nb=2 ** 16, methode="sobol", graine=1):
@@ -57,7 +68,7 @@ def simuler(produit, marche, nb=2 ** 16, methode="sobol", graine=1):
     rng = np.random.default_rng(graine)
     lots = []
     for _ in range(NB_LOTS):
-        z = tirages(methode, nb // NB_LOTS, produit.nb_dates, rng)
+        z = tirages(methode, nb // NB_LOTS, produit.nb_dates * marche.nb_actions, rng)
         lots.append(encaissements(produit, marche, chemins(produit, marche, z)))
     valeur, sortie, perte = (np.concatenate(morceaux) for morceaux in zip(*lots))
 

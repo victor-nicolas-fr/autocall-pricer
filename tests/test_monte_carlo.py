@@ -3,7 +3,9 @@
 import unittest
 
 import numpy as np
+from scipy.stats import multivariate_normal
 
+from src.exact import prix_exact
 from src.monte_carlo import chemins, simuler, tirages
 from src.produit import Autocall, Marche
 
@@ -41,6 +43,28 @@ class TestSimulation(unittest.TestCase):
         self.assertGreater(jusqu_au_bout, r["proba_perte"])
         attendu = (r["rappels"] * np.arange(1, 5)).sum() + 5 * jusqu_au_bout
         self.assertAlmostEqual(r["duree"], attendu)
+
+
+class TestWorstOf(unittest.TestCase):
+
+    def test_actions_parfaitement_liees(self):
+        """Trois actions qui bougent ensemble : le worst-of est un autocall ordinaire."""
+        r = simuler(Autocall(), Marche(nb_actions=3, correlation=0.999999))
+        self.assertAlmostEqual(r["prix"], prix_exact(Autocall(), MARCHE)["prix"], delta=0.002)
+
+    def test_rappel_a_la_premiere_date(self):
+        """Il faut que les DEUX actions soient au-dessus de 100 % : loi normale a deux
+        variables, dont la valeur est connue."""
+        rho = 0.6
+        r = simuler(Autocall(), Marche(nb_actions=2, correlation=rho))
+        seuil = (0.03 - 0.02 - 0.2 ** 2 / 2) / 0.2
+        attendu = multivariate_normal([0, 0], [[1, rho], [rho, 1]]).cdf([seuil, seuil])
+        self.assertAlmostEqual(r["rappels"][0], attendu, delta=0.003)
+
+    def test_moins_de_correlation_plus_de_risque(self):
+        prix = [simuler(Autocall(), Marche(nb_actions=3, correlation=c))["prix"] for c in (0.2, 0.5, 0.8)]
+        self.assertLess(prix[0], prix[1])
+        self.assertLess(prix[1], prix[2])
 
 
 if __name__ == "__main__":
