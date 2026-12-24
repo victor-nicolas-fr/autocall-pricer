@@ -4,7 +4,7 @@ import unittest
 
 import numpy as np
 
-from src.monte_carlo import chemins, simuler
+from src.monte_carlo import chemins, simuler, tirages
 from src.produit import Autocall, Marche
 
 MARCHE = Marche()
@@ -16,8 +16,17 @@ class TestSimulation(unittest.TestCase):
 
     def test_obligation_zero_coupon(self):
         """Le produit rend 100 dans 5 ans a coup sur : il vaut 100 * exp(-r * T) = 86.07."""
-        resultat = simuler(ZERO_COUPON, MARCHE, nb=1600)
+        resultat = simuler(ZERO_COUPON, MARCHE, nb=2 ** 10)
         self.assertAlmostEqual(resultat["prix"], np.exp(-0.03 * 5), places=12)
+
+    def test_les_tirages_suivent_la_loi_normale(self):
+        for methode in ("brut", "antithetique", "sobol"):
+            with self.subTest(methode):
+                z = tirages(methode, 2 ** 15, 3, np.random.default_rng(3))
+                self.assertEqual(z.shape, (2 ** 15, 3))
+                # ecart-type attendu de ces mesures : environ 0.01
+                np.testing.assert_allclose(z.mean(axis=0), 0, atol=0.05)
+                np.testing.assert_allclose(np.cov(z.T), np.eye(3), atol=0.05)
 
     def test_l_action_rapporte_le_taux_sans_risque(self):
         """Principe risque-neutre : actualisee et dividendes compris, l'action ne gagne rien."""

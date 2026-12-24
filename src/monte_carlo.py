@@ -5,10 +5,31 @@ regarde ce que le produit paie dans chacun, et on fait la moyenne.
 
 import numpy as np
 from scipy.stats import t as student
+from scipy.stats.qmc import MultivariateNormalQMC
 
 from src.produit import encaissements
 
 NB_LOTS = 16
+
+
+def tirages(methode, nb, dimension, rng):
+    """
+    Tableau (nb, dimension) de nombres qui suivent la loi normale N(0,1).
+
+      "brut"         : hasard pur
+      "antithetique" : chaque tirage est accompagne de son oppose, dans l'espoir que les
+                       deux erreurs se compensent
+      "sobol"        : points places pour couvrir l'espace regulierement, sans trous ni
+                       paquets, puis melanges au hasard pour garder une marge d'erreur
+    """
+    if methode == "brut":
+        return rng.standard_normal((nb, dimension))
+    if methode == "antithetique":
+        z = rng.standard_normal((nb // 2, dimension))
+        return np.concatenate([z, -z])
+    if methode == "sobol":  # nb doit etre une puissance de 2
+        return MultivariateNormalQMC(np.zeros(dimension), rng=rng).random(nb)
+    raise ValueError(f"Methode inconnue : {methode}")
 
 
 def chemins(produit, marche, z):
@@ -25,7 +46,7 @@ def chemins(produit, marche, z):
     return np.exp(np.cumsum(variations, axis=1))
 
 
-def simuler(produit, marche, nb=2 ** 16, graine=1):
+def simuler(produit, marche, nb=2 ** 16, methode="sobol", graine=1):
     """
     Prix et risques du produit, estimes sur nb chemins.
 
@@ -36,7 +57,7 @@ def simuler(produit, marche, nb=2 ** 16, graine=1):
     rng = np.random.default_rng(graine)
     lots = []
     for _ in range(NB_LOTS):
-        z = rng.standard_normal((nb // NB_LOTS, produit.nb_dates))
+        z = tirages(methode, nb // NB_LOTS, produit.nb_dates, rng)
         lots.append(encaissements(produit, marche, chemins(produit, marche, z)))
     valeur, sortie, perte = (np.concatenate(morceaux) for morceaux in zip(*lots))
 

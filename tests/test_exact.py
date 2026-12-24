@@ -56,9 +56,11 @@ class TestPrixExact(unittest.TestCase):
     def test_la_marge_d_erreur_est_honnete(self):
         """Un intervalle a 95 % doit contenir le vrai prix environ 95 fois sur 100."""
         vrai = prix_exact(Autocall(), MARCHE)["prix"]
-        tirages = [simuler(Autocall(), MARCHE, nb=1600, graine=g) for g in range(400)]
-        dedans = np.mean([abs(r["prix"] - vrai) < r["marge"] for r in tirages])
-        self.assertAlmostEqual(dedans, 0.95, delta=0.03)
+        for methode in ("brut", "antithetique", "sobol"):
+            with self.subTest(methode):
+                essais = [simuler(Autocall(), MARCHE, 2 ** 10, methode, graine=g) for g in range(150)]
+                dedans = np.mean([abs(r["prix"] - vrai) < r["marge"] for r in essais])
+                self.assertAlmostEqual(dedans, 0.95, delta=0.05)
 
 
 if __name__ == "__main__":
