@@ -44,6 +44,11 @@ class TestProduit(unittest.TestCase):
         self.assertEqual(recu(athena, 0.90, 0.95, 1.01, 0.50), (1.24, 3, 0))
         self.assertEqual(recu(athena, 0.90, 0.95, 0.90, 0.90), (1.0, 4, 0))
 
+    def test_pas_de_rappel_avant_la_date_prevue(self):
+        """Rappel possible a partir de la 3e date : trois coupons et le capital."""
+        tardif = replace(PHOENIX, premier_rappel=3)
+        self.assertEqual(recu(tardif, 1.10, 1.10, 1.10, 1.10), (1.24, 3, 0))
+
     def test_actualisation(self):
         valeur, _, _ = encaissements(PHOENIX, Marche(taux=0.03), np.array([[1.2, 1, 1, 1]]))
         self.assertAlmostEqual(valeur[0], 1.08 * np.exp(-0.03))

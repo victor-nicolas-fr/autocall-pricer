@@ -27,6 +27,7 @@ class Autocall:
     maturite: int = 5  # en annees
     observations_par_an: int = 1
     barriere_autocall: float = 1.00
+    premier_rappel: int = 1  # numero de la premiere date ou le rappel est possible
     barriere_coupon: float = 0.70
     protection: float = 0.60
     coupon: float = 0.08  # par an
@@ -77,7 +78,7 @@ def encaissements(produit, marche, niveaux):
         valeur += actualisation * coupon * dus * (vivant & verse)
         dus = np.where(verse, 0, dus)
 
-        if k < nb_dates:
+        if produit.premier_rappel <= k < nb_dates:
             rappele = vivant & (niveau >= produit.barriere_autocall)
             valeur += actualisation * rappele
             sortie[rappele] = k

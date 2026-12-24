@@ -40,7 +40,8 @@ class TestPrixExact(unittest.TestCase):
             "phoenix": (phoenix, MARCHE),
             "sans memoire": (replace(phoenix, memoire=False), MARCHE),
             "athena": (replace(phoenix, barriere_coupon=1.0), MARCHE),
-            "trimestriel": (replace(phoenix, observations_par_an=4, maturite=3), MARCHE),
+            "trimestriel, sans rappel la premiere annee":
+                (replace(phoenix, observations_par_an=4, maturite=3, premier_rappel=4), MARCHE),
             "volatilite forte": (phoenix, Marche(volatilite=0.45)),
             "coupon plus haut que le rappel": (replace(phoenix, barriere_coupon=1.1), MARCHE),
         }

@@ -73,9 +73,10 @@ def prix_exact(produit, marche, depart=1.0, attente=None):
         prix += actualisation * produit.coupon * dt * dus[verse].sum()
         dus[verse] = 0
         if k < n:
-            rappels.append(p[rappele].sum())
-            prix += actualisation * rappels[-1]
-            p[rappele] = dus[rappele] = 0
+            rappels.append(p[rappele].sum() if k >= produit.premier_rappel else 0.0)
+            if k >= produit.premier_rappel:
+                prix += actualisation * rappels[-1]
+                p[rappele] = dus[rappele] = 0
             p, dus = p @ transition, dus @ transition
 
     proba_perte = p[entame].sum()
