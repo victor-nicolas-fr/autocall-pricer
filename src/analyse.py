@@ -40,6 +40,18 @@ def erreur_type(produit, marche, methode, nb, repetitions):
     return np.sqrt(np.mean((prix - prix_exact(produit, marche)["prix"]) ** 2))
 
 
+def correlation_des_opposes(produit, marche, nb=1_000_000):
+    """
+    Correlation entre la valeur du produit sur un chemin et sur le chemin oppose.
+
+    Les tirages antithetiques multiplient la variance par (1 + correlation) : ils sont tres
+    utiles si elle est proche de -1, et ne changent rien si elle est proche de 0.
+    """
+    z = tirages("antithetique", nb, produit.nb_dates, np.random.default_rng(1))
+    valeur = encaissements(produit, marche, chemins(produit, marche, z))[0]
+    return np.corrcoef(valeur[:nb // 2], valeur[nb // 2:])[0, 1]
+
+
 def valeur_par_tendance(produit, marche, nb=1_000_000, groupes=10):
     """
     Valeur moyenne du produit selon que l'action a plutot baisse ou plutot monte.

@@ -15,7 +15,8 @@ from dataclasses import replace
 import numpy as np
 
 from src import figures
-from src.analyse import avant_la_fin, coupon_juste, erreur_type, valeur_par_tendance
+from src.analyse import (avant_la_fin, correlation_des_opposes, coupon_juste, erreur_type,
+                         valeur_par_tendance)
 from src.exact import prix_exact
 from src.monte_carlo import simuler
 from src.produit import Autocall, Marche
@@ -75,6 +76,10 @@ def question_3_methodes():
         print(f"  {m:<13} erreur en points de base : "
               + "  ".join(f"{nb}: {1e4 * e:5.1f}" for nb, e in zip(nombres, erreurs[m]))
               + f" | variance divisee par {gain:.1f}")
+    action = Autocall(barriere_autocall=1e6, barriere_coupon=1e6, protection=1e6, coupon=0)
+    print("  correlation entre un chemin et son oppose : "
+          f"autocall {correlation_des_opposes(PRODUIT, MARCHE):+.3f}, "
+          f"action seule {correlation_des_opposes(action, MARCHE):+.3f}")
     par_tendance = valeur_par_tendance(PRODUIT, MARCHE)
     print("  valeur moyenne, des plus fortes baisses aux plus fortes hausses :")
     print("   ", "  ".join(f"{100 * v:.1f}" for v in par_tendance))

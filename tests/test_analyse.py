@@ -5,7 +5,7 @@ from dataclasses import replace
 
 import numpy as np
 
-from src.analyse import avant_la_fin, coupon_juste, erreur_type
+from src.analyse import avant_la_fin, correlation_des_opposes, coupon_juste, erreur_type
 from src.exact import prix_exact
 from src.monte_carlo import simuler
 from src.produit import Autocall, Marche
@@ -23,6 +23,12 @@ class TestAnalyse(unittest.TestCase):
         """Regle generale du Monte Carlo : l'erreur baisse comme 1 / racine(nombre)."""
         petite, grande = (erreur_type(Autocall(), Marche(), "brut", nb, 400) for nb in (4000, 1000))
         self.assertAlmostEqual(grande / petite, 2, delta=0.3)
+
+    def test_chemins_opposes_sur_une_action_seule(self):
+        """Protection inatteignable : le produit vaut l'action. La correlation entre un
+        chemin et son oppose est alors connue : -exp(-vol^2 * T)."""
+        action = Autocall(barriere_autocall=1e6, barriere_coupon=1e6, protection=1e6, coupon=0)
+        self.assertAlmostEqual(correlation_des_opposes(action, Marche()), -np.exp(-0.2 ** 2 * 5), delta=0.005)
 
     def test_delta_loin_des_barrieres(self):
         """Tres bas, le produit se comporte comme l'action (delta 1). Tres haut, il ne
