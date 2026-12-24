@@ -86,7 +86,7 @@ function simulate(p) {
     }
     const value = capital + p.cpn * coupons;
     sum += value; sumSq += value * value; capitalSum += capital; couponSum += coupons;
-    if (m % step === 0) curve.push([m, sum / m]);
+    if (m % step === 0 || m === p.sims) curve.push([m, sum / m]);
   }
 
   const price = sum / p.sims;

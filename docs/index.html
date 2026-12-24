@@ -1,0 +1,285 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Autocall pricer</title>
+<meta name="description" content="Prices Phoenix and Athena autocalls in the browser: Monte Carlo on one to three stocks, checked against an exact price that uses no random numbers.">
+<style>
+:root{--bg:#f6f8fa;--card:#fff;--ink:#191919;--muted:#5b6470;--line:#d8dee4;--accent:#1b64be;--accent-ink:#fff;--loss:#f47230;--loss-ink:#b3470f;
+--sans:"Segoe UI",system-ui,-apple-system,Roboto,sans-serif;--mono:Consolas,ui-monospace,Menlo,monospace}
+@media (prefers-color-scheme:dark){:root{--bg:#0d1117;--card:#151b23;--ink:#f0f6fc;--muted:#9198a1;--line:#2b333d;--accent:#519ced;--accent-ink:#0d1117;--loss-ink:#ff9a66;color-scheme:dark}}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.5 var(--sans);-webkit-text-size-adjust:100%}
+a{color:var(--accent)}
+h1,h2{margin:0;font-weight:600;text-wrap:balance}
+.wrap{max-width:880px;margin:0 auto;padding:0 16px 40px}
+header{padding:24px 0 12px}
+header h1{font-size:27px;letter-spacing:-.01em}
+header p{margin:6px 0 0;color:var(--muted);max-width:68ch}
+
+.bar{position:sticky;top:0;z-index:5;background:var(--bg);padding:8px 0}
+.bar .in{display:flex;align-items:baseline;justify-content:space-between;gap:4px 16px;flex-wrap:wrap;background:var(--accent);color:var(--accent-ink);border-radius:10px;padding:10px 16px}
+.bar .px{font:500 30px/1.1 var(--mono)}
+.bar .side{font:14px var(--mono);text-align:right}
+.err{margin:10px 0 0;padding:10px 12px;border:1px solid var(--loss);color:var(--loss-ink);border-radius:8px;background:var(--card)}
+
+.card{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:16px;margin-top:16px}
+.card h2{font-size:16px;margin-bottom:12px}
+.hint{margin:10px 0 0;color:var(--muted);font-size:13px}
+.presets{display:flex;flex-wrap:wrap;gap:8px}
+.grid button{align-self:end}
+button{font:500 14px var(--sans);color:var(--ink);background:var(--card);border:1px solid var(--line);border-radius:8px;padding:8px 12px;min-height:40px;cursor:pointer}
+button:hover{border-color:var(--accent)}
+button:focus-visible,input:focus-visible,select:focus-visible,a:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(190px,1fr));gap:12px 14px}
+label{display:flex;flex-direction:column;justify-content:flex-end;gap:4px;min-width:0}
+label span{font-size:13px;color:var(--muted)}
+input,select{font:15px var(--mono);color:var(--ink);background:var(--bg);border:1px solid var(--line);border-radius:8px;padding:8px 10px;min-height:40px;width:100%;min-width:0}
+label.chk{flex-direction:row;align-items:center;justify-content:flex-start;gap:10px;align-self:end;min-height:40px}
+label.chk input{width:20px;height:20px;min-height:0;accent-color:var(--accent)}
+label.chk span{color:var(--ink);font-size:15px}
+
+.tiles{display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:10px}
+.tile{background:var(--bg);border:1px solid var(--line);border-radius:10px;padding:12px}
+.tile .k,.tile .s{font-size:13px;color:var(--muted)}
+.tile .v{font:500 23px/1.3 var(--mono)}
+.tile .v.loss{color:var(--loss-ink)}
+.check{margin:12px 0 0}
+.check b{font:600 15px var(--mono)}
+
+@media (max-width:520px){.grid,.tiles{grid-template-columns:1fr 1fr}.card{padding:14px 12px}}
+
+svg{display:block}
+svg text{fill:var(--muted);font:12px var(--sans)}
+svg .value{fill:var(--ink);font-weight:600}
+svg .rule{stroke:var(--line);stroke-width:1}
+svg .ok{fill:var(--accent)}
+svg .lost{fill:var(--loss)}
+svg .path{fill:none;stroke:var(--accent);stroke-width:2;stroke-linejoin:round}
+svg .band{fill:var(--accent);opacity:.15}
+svg .hit{fill:transparent}
+svg .exact{stroke:var(--loss);stroke-width:1.5;stroke-dasharray:6 4}
+ul{margin:0;padding-left:18px;color:var(--muted)}
+li{margin:4px 0}
+footer{margin-top:20px;color:var(--muted);font-size:13px}
+</style>
+</head>
+<body>
+<div class="wrap">
+
+<header>
+  <h1>Autocall pricer</h1>
+  <p>An autocall pays a coupon as long as the stock holds up, ends early if the stock is above its starting level, and passes the loss on to the investor if the stock has fallen too far at maturity. Change any number to see what the note is worth.</p>
+</header>
+
+<div class="bar" role="status" aria-live="polite">
+  <div class="in">
+    <div>Value of the note<div class="px" id="price">–</div></div>
+    <div class="side"><div id="margin"></div><div id="exact"></div></div>
+  </div>
+  <div class="err" id="error" hidden></div>
+</div>
+
+<section class="card">
+  <h2>Examples</h2>
+  <div class="presets" id="presets"></div>
+</section>
+
+<section class="card">
+  <h2>The note</h2>
+  <div class="grid">
+    <label><span>Maturity (years)</span><input id="T" type="number" min="1" max="10" step="1"></label>
+    <label><span>Observations per year</span><select id="f"><option value="1">1</option><option value="2">2</option><option value="4">4</option><option value="12">12</option></select></label>
+    <label><span>Can end early from observation</span><input id="first" type="number" min="1" max="120" step="1"></label>
+    <label><span>Autocall barrier (% of initial level)</span><input id="ac" type="number" min="1" step="1"></label>
+    <label><span>Coupon barrier (%)</span><input id="cb" type="number" min="0" step="1"></label>
+    <label><span>Capital protection at maturity (%)</span><input id="pb" type="number" min="0" max="100" step="1"></label>
+    <label><span>Coupon (% per year)</span><input id="cpn" type="number" min="0" max="100" step="0.25"></label>
+    <label class="chk"><input id="mem" type="checkbox"><span>Missed coupons are paid later</span></label>
+  </div>
+</section>
+
+<section class="card">
+  <h2>The market</h2>
+  <div class="grid">
+    <label><span>Volatility (% per year)</span><input id="vol" type="number" min="1" max="200" step="1"></label>
+    <label><span>Interest rate (% per year)</span><input id="r" type="number" min="-5" max="30" step="0.25"></label>
+    <label><span>Dividend yield (% per year)</span><input id="q" type="number" min="0" max="30" step="0.25"></label>
+    <label><span>Simulated paths</span><input id="sims" type="number" min="1000" max="200000" step="1000"></label>
+    <label><span>Stocks (the worst one counts)</span><select id="n"><option value="1">1</option><option value="2">2</option><option value="3">3</option></select></label>
+    <label id="rho-row"><span>Correlation between stocks (%)</span><input id="rho" type="number" min="-40" max="99" step="5"></label>
+    <button type="button" id="redraw">Draw new random paths</button>
+  </div>
+</section>
+
+<div id="results">
+<section class="card">
+  <h2>Results</h2>
+  <div class="tiles">
+    <div class="tile"><div class="k">Fair coupon</div><div class="v" id="fair">–</div><div class="s">makes the note worth 100%</div></div>
+    <div class="tile"><div class="k">Redeemed early</div><div class="v" id="early">–</div><div class="s">before maturity</div></div>
+    <div class="tile"><div class="k">Loss of capital</div><div class="v loss" id="loss">–</div><div class="s" id="loss-size">at maturity</div></div>
+    <div class="tile"><div class="k">Average life</div><div class="v" id="life">–</div><div class="s">in years</div></div>
+  </div>
+  <p class="check" id="check"></p>
+</section>
+
+<section class="card">
+  <h2>When the note is redeemed</h2>
+  <div id="dates"></div>
+  <p class="hint">Share of simulated paths, by redemption date in years. The last two bars are the paths that reach maturity, with the capital intact or with a loss.</p>
+</section>
+
+<section class="card">
+  <h2>How the simulated price settles down</h2>
+  <div id="curve"></div>
+  <p class="hint" id="curve-hint"></p>
+</section>
+</div>
+
+<section class="card">
+  <h2>What the model leaves out</h2>
+  <ul>
+    <li>Volatility is constant. Real markets charge more for protection against large falls, which matters for this product.</li>
+    <li>Probabilities are risk-neutral: they give a price, not a forecast.</li>
+    <li>The issuer never defaults, takes no margin and pays nothing to hedge. The result is a theoretical value, not a quote.</li>
+  </ul>
+</section>
+
+<footer><a href="https://github.com/victor-nicolas-fr/autocall-pricer">Source code, method and tests on GitHub</a>. Research project, not investment advice.</footer>
+</div>
+
+<script src="pricer.js"></script>
+<script>
+"use strict";
+const $ = id => document.getElementById(id);
+const fmt = (x, digits = 2) => x.toLocaleString("en-US", { minimumFractionDigits: digits, maximumFractionDigits: digits });
+const pct = (x, digits = 2) => Number.isFinite(x) ? fmt(100 * x, digits) + "%" : "–";
+
+const PHOENIX = { T: 5, f: 1, first: 1, ac: 100, cb: 70, pb: 60, cpn: 8, mem: true, n: 1, rho: 60, vol: 20, r: 3, q: 2, sims: 50000 };
+const PRESETS = {
+  "Phoenix": PHOENIX,
+  "Athena": { ...PHOENIX, cb: 100, cpn: 11 },
+  "Worst of three stocks": { ...PHOENIX, n: 3, cpn: 9.25 },
+  "Quarterly, no early end in year 1": { ...PHOENIX, f: 4, first: 4 },
+  "Check: zero-coupon bond": { ...PHOENIX, ac: 100000, cb: 0, pb: 0, cpn: 0 }
+};
+let seed = 42, timer = null;
+
+/* Lit les champs. Renvoie les parametres du moteur, ou un message d'erreur. */
+function read() {
+  const value = id => parseFloat($(id).value), share = id => value(id) / 100;
+  const p = { T: value("T"), f: value("f"), first: value("first"), ac: share("ac"), cb: share("cb"), pb: share("pb"),
+    cpn: share("cpn"), mem: $("mem").checked, n: value("n"), rho: share("rho"), vol: share("vol"),
+    r: share("r"), q: share("q"), sims: Math.round(value("sims")), seed };
+  if (p.n === 1) p.rho = 0;
+  if (Object.values(p).some(x => typeof x === "number" && !Number.isFinite(x))) return { error: "One of the fields is empty or not a number." };
+  const dates = p.T * p.f;
+  if (p.T <= 0 || p.T > 10) return { error: "Maturity must be at most 10 years." };
+  if (!Number.isInteger(dates)) return { error: "Maturity times observations per year must be a whole number." };
+  if (!Number.isInteger(p.first) || p.first < 1 || p.first > dates) return { error: `The first observation that can end the note early must be between 1 and ${dates}.` };
+  if (p.vol < 0.01 || p.vol > 2) return { error: "Volatility must be between 1% and 200%." };
+  if (p.sims < 1000 || p.sims > 200000) return { error: "The number of paths must be between 1,000 and 200,000." };
+  return p;
+}
+
+/* Une barre par date de remboursement. Assez de place : tout est ecrit, sinon les annees seulement. */
+function barChart(bars) {
+  const W = $("dates").clientWidth, H = 236, top = 22, height = 168, bottom = top + height, slot = W / bars.length;
+  const highest = Math.max(...bars.map(b => b.share), 0.01), roomy = slot >= 36;
+  let s = `<svg width="${W}" height="${H}" role="img" aria-label="Share of paths by redemption date"><line class="rule" x1="0" x2="${W}" y1="${bottom}" y2="${bottom}"/>`;
+  bars.forEach((b, i) => {
+    const h = height * b.share / highest, middle = (i + 0.5) * slot, name = b.state ? `Year ${b.year}, ${b.state}` : `Year ${b.year}`;
+    s += `<rect class="${b.state === "loss" ? "lost" : "ok"}" x="${middle - slot * 0.36}" y="${bottom - h}" width="${slot * 0.72}" height="${h}" rx="2"/>`;
+    s += `<rect class="hit" x="${i * slot}" y="0" width="${slot}" height="${bottom}"><title>${name}: ${pct(b.share, 1)}</title></rect>`;
+    if (roomy) {
+      s += `<text class="value" x="${middle}" y="${bottom - h - 6}" text-anchor="middle">${pct(b.share, b.share < 0.1 ? 1 : 0)}</text>`;
+      s += `<text x="${middle}" y="${bottom + 18}" text-anchor="middle">${b.year}</text><text x="${middle}" y="${bottom + 34}" text-anchor="middle">${b.state}</text>`;
+    } else if (b.state) {
+      s += `<text x="${W}" y="${bottom + (b.state === "loss" ? 34 : 18)}" text-anchor="end">${b.year}, ${b.state}</text>`;
+    } else if (b.whole && middle < W - 64) {
+      s += `<text x="${middle}" y="${bottom + 18}" text-anchor="middle">${b.year}</text>`;
+    }
+  });
+  $("dates").innerHTML = s + "</svg>";
+}
+
+/* Prix moyen a mesure que l'on ajoute des chemins, avec l'intervalle final et le prix exact. */
+function curveChart(result, exact) {
+  const W = $("curve").clientWidth, H = 230, left = 52, top = 10, height = 180, points = result.curve.slice(4);
+  const values = points.map(p => p[1]).concat(result.price - result.margin, result.price + result.margin, exact ? [exact.price] : []);
+  let low = Math.min(...values), high = Math.max(...values);
+  const pad = Math.max((high - low) * 0.1, 0.0002);
+  low -= pad; high += pad;
+  const total = points[points.length - 1][0], gap = (W - left) * (points[1][0] - points[0][0]) / total;
+  const X = m => left + (W - left) * m / total, Y = v => top + height * (high - v) / (high - low);
+  let s = `<svg width="${W}" height="${H}" role="img" aria-label="Average price as paths are added">`;
+  for (const v of [low, (low + high) / 2, high]) {
+    s += `<line class="rule" x1="${left}" x2="${W}" y1="${Y(v)}" y2="${Y(v)}"/><text x="${left - 8}" y="${Y(v) + 4}" text-anchor="end">${fmt(100 * v)}</text>`;
+  }
+  s += `<rect class="band" x="${left}" y="${Y(result.price + result.margin)}" width="${W - left}" height="${Math.max(1, Y(result.price - result.margin) - Y(result.price + result.margin))}"/>`;
+  if (exact) s += `<line class="exact" x1="${left}" x2="${W}" y1="${Y(exact.price)}" y2="${Y(exact.price)}"/>`;
+  s += `<polyline class="path" points="${points.map(p => X(p[0]).toFixed(1) + "," + Y(p[1]).toFixed(1)).join(" ")}"/>`;
+  for (const [m, v] of points) s += `<rect class="hit" x="${X(m) - gap / 2}" y="${top}" width="${gap}" height="${height}"><title>${fmt(m, 0)} paths: ${pct(v)}</title></rect>`;
+  s += `<text x="${left}" y="${H - 8}">0</text><text x="${W}" y="${H - 8}" text-anchor="end">${fmt(total, 0)} paths</text></svg>`;
+  $("curve").innerHTML = s;
+  $("curve-hint").textContent = "Average value as paths are added, in % of the nominal. The band is the final 95% interval" + (exact ? "; the dashed line is the exact price." : ".");
+}
+
+function update() {
+  $("rho-row").style.display = $("n").value === "1" ? "none" : "";
+  const p = read(), result = p.error ? null : simulate(p);
+  const message = p.error || (result ? "" : "These stocks cannot all have such a negative correlation.");
+  $("error").textContent = message;
+  $("error").hidden = !message;
+  $("results").hidden = Boolean(message);
+  if (message) { $("price").textContent = "–"; $("margin").textContent = $("exact").textContent = ""; return; }
+
+  const exact = exactPrice(p), dates = p.T * p.f;
+  $("price").textContent = pct(result.price);
+  $("margin").textContent = "± " + pct(result.margin) + " (95% interval)";
+  $("exact").textContent = exact ? "exact price " + pct(exact.price) : "";
+  $("fair").textContent = pct((exact || result).fairCoupon);
+  $("early").textContent = pct(result.redeemed.slice(1, dates).reduce((a, b) => a + b, 0), 1);
+  $("loss").textContent = pct(result.lossProbability, 1);
+  $("loss-size").textContent = result.lossProbability ? `losing ${pct(result.averageLoss, 0)} on average` : "at maturity";
+  $("life").textContent = fmt(result.life);
+
+  const gap = exact ? Math.abs(result.price - exact.price) : 0, inside = gap <= result.margin + 5e-5;
+  $("check").innerHTML = exact
+    ? `Check: a second method, with no random numbers, gives <b>${pct(exact.price)}</b>. The simulation is ${pct(gap)} away, ${inside ? "inside its margin of error." : "just outside its margin of error, which happens 1 time in 20."}`
+    : "With several stocks there is no quick exact price: only the simulation is shown.";
+
+  const bars = [];
+  for (let k = 1; k <= dates; k++) {
+    const whole = k % p.f === 0;  // nombre entier d'annees
+    bars.push({ share: result.redeemed[k], year: fmt(k / p.f, whole ? 0 : p.f === 2 ? 1 : 2), whole, state: k === dates ? "intact" : "" });
+  }
+  bars.push({ share: result.lossProbability, year: bars[dates - 1].year, state: "loss" });
+  barChart(bars);
+  curveChart(result, exact);
+}
+
+function load(values) {
+  for (const [id, v] of Object.entries(values)) {
+    if ($(id).type === "checkbox") $(id).checked = v; else $(id).value = v;
+  }
+  update();
+}
+
+for (const [name, values] of Object.entries(PRESETS)) {
+  const button = document.createElement("button");
+  button.type = "button";
+  button.textContent = name;
+  button.addEventListener("click", () => load(values));
+  $("presets").append(button);
+}
+const soon = () => { clearTimeout(timer); timer = setTimeout(update, 200); };
+document.querySelectorAll("input,select").forEach(e => e.addEventListener("input", soon));
+addEventListener("resize", soon);
+$("redraw").addEventListener("click", () => { seed = Math.floor(Math.random() * 1e9) + 1; update(); });
+load(PHOENIX);
+</script>
+</body>
+</html>
